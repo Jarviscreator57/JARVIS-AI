@@ -1,0 +1,173 @@
+package com.jarvisai
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import java.util.Locale
+
+class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
+    private var speechRecognizer: SpeechRecognizer? = null
+    private var tts: TextToSpeech? = null
+    private var onSpeechText: ((String) -> Unit)? = null
+    private var onSpeechState: ((String) -> Unit)? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        tts = TextToSpeech(this, this)
+        if (SpeechRecognizer.isRecognitionAvailable(this)) {
+            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
+            speechRecognizer?.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) { onSpeechState?.invoke("Слушаю вас…") }
+                override fun onBeginningOfSpeech() { onSpeechState?.invoke("Распознаю речь…") }
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() { onSpeechState?.invoke("Обрабатываю…") }
+                override fun onError(error: Int) { onSpeechState?.invoke("Не удалось распознать. Попробуйте ещё раз.") }
+                override fun onResults(results: Bundle?) {
+                    val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                    onSpeechText?.invoke(text)
+                    onSpeechState?.invoke(if (text.isBlank()) "Готов к команде" else "Команда получена")
+                }
+                override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+        }
+        setContent { JarvisScreen() }
+    }
+
+    @Composable
+    private fun JarvisScreen() {
+        var status by remember { mutableStateOf("Система готова") }
+        var recognized by remember { mutableStateOf("Нажмите на микрофон и произнесите команду") }
+        val permissionLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) { granted ->
+            if (granted) startListening() else status = "Для голосового ввода нужен доступ к микрофону"
+        }
+
+        onSpeechText = { phrase ->
+            recognized = if (phrase.isBlank()) "Речь не распознана" else phrase
+            if (phrase.isNotBlank()) {
+                tts?.speak("Я услышал: $phrase", TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
+            }
+        }
+        onSpeechState = { status = it }
+
+        MaterialTheme {
+            Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF030914)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Brush.verticalGradient(listOf(Color(0xFF07182B), Color(0xFF020711))))
+                        .padding(horizontal = 22.dp, vertical = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("JARVIS AI", color = Color(0xFF9BEAFF), fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Text("ПЕРСОНАЛЬНЫЙ ГОЛОСОВОЙ ПОМОЩНИК", color = Color(0xFF548DAA), fontSize = 10.sp, letterSpacing = 2.sp)
+                    Spacer(Modifier.height(34.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(244.dp)
+                            .shadow(24.dp, CircleShape)
+                            .border(2.dp, Color(0xFF36CFFF), CircleShape)
+                            .background(Color(0xFF071D31), CircleShape)
+                            .clickable {
+                                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                    startListening()
+                                } else {
+                                    permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(Modifier.size(202.dp).border(1.dp, Color(0x8854DFFF), CircleShape), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(150.dp).background(Brush.radialGradient(listOf(Color(0xFF1D9FCB), Color(0xFF07304B), Color(0xFF061323))), CircleShape), contentAlignment = Alignment.Center) {
+                                Text("J", color = Color(0xFFB9F4FF), fontSize = 78.sp, fontWeight = FontWeight.Light)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(24.dp))
+                    Text(status.uppercase(), color = Color(0xFF66DFFF), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp)
+                    Spacer(Modifier.height(10.dp))
+                    Text(recognized, color = Color(0xFFB9D7E8), fontSize = 14.sp, textAlign = TextAlign.Center, minLines = 2)
+                    Spacer(Modifier.height(28.dp))
+                    Text("БЫСТРЫЕ КОМАНДЫ", color = Color(0xFF548DAA), fontSize = 11.sp, letterSpacing = 2.sp)
+                    Spacer(Modifier.height(12.dp))
+                    val commands = listOf("Включи фонарик", "Открой приложение", "Увеличь громкость", "Покажи маршрут")
+                    commands.chunked(2).forEach { line ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            line.forEach { command ->
+                                Box(
+                                    Modifier.weight(1f).padding(vertical = 5.dp)
+                                        .border(1.dp, Color(0xFF174B68), RoundedCornerShape(12.dp))
+                                        .background(Color(0xFF091A2A), RoundedCornerShape(12.dp))
+                                        .padding(13.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(command, color = Color(0xFF9BCFE4), fontSize = 12.sp, textAlign = TextAlign.Center)
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Text("МИКРОФОН АКТИВИРУЕТСЯ ПО НАЖАТИЮ", color = Color(0xFF456B80), fontSize = 9.sp, letterSpacing = 1.sp, textAlign = TextAlign.Center)
+                }
+            }
+        }
+    }
+
+    private fun startListening() {
+        val recognizer = speechRecognizer ?: run {
+            Toast.makeText(this, "Распознавание речи недоступно на устройстве", Toast.LENGTH_LONG).show()
+            return
+        }
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ru-RU")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Скажите команду для JARVIS")
+        }
+        recognizer.startListening(intent)
+    }
+
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) tts?.language = Locale("ru", "RU")
+    }
+
+    override fun onDestroy() {
+        speechRecognizer?.destroy()
+        tts?.shutdown()
+        super.onDestroy()
+    }
+}
