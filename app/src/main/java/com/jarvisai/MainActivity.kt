@@ -2,6 +2,9 @@ package com.jarvisai
 
 import android.Manifest
 import android.content.Intent
+import android.media.AudioManager
+import android.net.Uri
+import android.provider.Settings
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.content.pm.PackageManager
@@ -36,6 +39,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import java.util.Locale
+import java.text.SimpleDateFormat
+import java.util.Date
 
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var speechRecognizer: SpeechRecognizer? = null
@@ -110,6 +115,40 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     } else {
                         status = "Фонарик уже выключен"
                     }
+                }
+                command.contains("который час") || command.contains("сколько времени") || command.contains("время") -> {
+                    val currentTime = SimpleDateFormat("HH:mm", Locale("ru", "RU")).format(Date())
+                    status = "Текущее время: $currentTime"
+                    tts?.speak("Сейчас $currentTime", TextToSpeech.QUEUE_FLUSH, null, "jarvis_time")
+                }
+                command.contains("открой") && command.contains("youtube") -> {
+                    val youtubeIntent = packageManager.getLaunchIntentForPackage("com.google.android.youtube")
+                    if (youtubeIntent != null) {
+                        startActivity(youtubeIntent)
+                        status = "Открываю YouTube"
+                        tts?.speak("Открываю YouTube", TextToSpeech.QUEUE_FLUSH, null, "jarvis_open")
+                    } else {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com")))
+                        status = "Открываю YouTube в браузере"
+                        tts?.speak("Открываю YouTube", TextToSpeech.QUEUE_FLUSH, null, "jarvis_open")
+                    }
+                }
+                command.contains("открой") && (command.contains("настройк") || command.contains("настройки")) -> {
+                    startActivity(Intent(Settings.ACTION_SETTINGS))
+                    status = "Открываю настройки"
+                    tts?.speak("Открываю настройки", TextToSpeech.QUEUE_FLUSH, null, "jarvis_open")
+                }
+                command.contains("громк") && (command.contains("увелич") || command.contains("выше") || command.contains("прибав")) -> {
+                    val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+                    audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
+                    status = "Увеличиваю громкость"
+                    tts?.speak("Громкость увеличена", TextToSpeech.QUEUE_FLUSH, null, "jarvis_volume")
+                }
+                command.contains("громк") && (command.contains("уменьш") || command.contains("ниже") || command.contains("убав")) -> {
+                    val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+                    audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+                    status = "Уменьшаю громкость"
+                    tts?.speak("Громкость уменьшена", TextToSpeech.QUEUE_FLUSH, null, "jarvis_volume")
                 }
                 phrase.isNotBlank() -> {
                     status = "Команда пока не поддерживается"
