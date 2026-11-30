@@ -2,6 +2,8 @@ package com.jarvisai
 
 import android.Manifest
 import android.content.Intent
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.speech.RecognitionListener
@@ -74,11 +76,45 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         ) { granted ->
             if (granted) startListening() else status = "Для голосового ввода нужен доступ к микрофону"
         }
+        val cameraPermissionLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) { granted ->
+            if (granted) setTorch(true) { result ->
+                status = result
+                tts?.speak(result, TextToSpeech.QUEUE_FLUSH, null, "jarvis_torch")
+            } else {
+                status = "Для фонарика нужен доступ к камере"
+            }
+        }
 
         onSpeechText = { phrase ->
             recognized = if (phrase.isBlank()) "Речь не распознана" else phrase
-            if (phrase.isNotBlank()) {
-                tts?.speak("Я услышал: $phrase", TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
+            val command = phrase.lowercase(Locale.ROOT)
+            when {
+                command.contains("фонар") && (command.contains("включ") || command.contains("зажг")) -> {
+                    if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                        setTorch(true) { result ->
+                            status = result
+                            tts?.speak(result, TextToSpeech.QUEUE_FLUSH, null, "jarvis_torch")
+                        }
+                    } else {
+                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                    }
+                }
+                command.contains("фонар") && command.contains("выключ") -> {
+                    if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                        setTorch(false) { result ->
+                            status = result
+                            tts?.speak(result, TextToSpeech.QUEUE_FLUSH, null, "jarvis_torch")
+                        }
+                    } else {
+                        status = "Фонарик уже выключен"
+                    }
+                }
+                phrase.isNotBlank() -> {
+                    status = "Команда пока не поддерживается"
+                    tts?.speak("Я услышал: $phrase. Эта команда пока не настроена.", TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
+                }
             }
         }
         onSpeechState = { status = it }
@@ -144,6 +180,24 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     Text("МИКРОФОН АКТИВИРУЕТСЯ ПО НАЖАТИЮ", color = Color(0xFF456B80), fontSize = 9.sp, letterSpacing = 1.sp, textAlign = TextAlign.Center)
                 }
             }
+        }
+    }
+
+    private fun setTorch(enabled: Boolean, onResult: (String) -> Unit) {
+        try {
+            val cameraManager = getSystemService(CameraManager::class.java)
+            val cameraId = cameraManager.cameraIdList.firstOrNull { id ->
+                cameraManager.getCameraCharacteristics(id)
+                    .get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            }
+            if (cameraId == null) {
+                onResult("На этом устройстве не найден фонарик")
+                return
+            }
+            cameraManager.setTorchMode(cameraId, enabled)
+            onResult(if (enabled) "Фонарик включён" else "Фонарик выключен")
+        } catch (e: Exception) {
+            onResult("Не удалось управлять фонариком: ${e.localizedMessage ?: "ошибка"}")
         }
     }
 
