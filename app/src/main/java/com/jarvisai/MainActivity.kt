@@ -121,7 +121,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     status = "Текущее время: $currentTime"
                     tts?.speak("Сейчас $currentTime", TextToSpeech.QUEUE_FLUSH, null, "jarvis_time")
                 }
-                command.contains("открой") && command.contains("youtube") -> {
+                (command.contains("открой") || command.contains("запусти") || command.contains("включи") || command.contains("открывай")) && (command.contains("youtube") || command.contains("ютуб")) -> {
                     val youtubeIntent = packageManager.getLaunchIntentForPackage("com.google.android.youtube")
                     if (youtubeIntent != null) {
                         startActivity(youtubeIntent)
@@ -133,7 +133,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         tts?.speak("Открываю YouTube", TextToSpeech.QUEUE_FLUSH, null, "jarvis_open")
                     }
                 }
-                command.contains("открой") && (command.contains("настройк") || command.contains("настройки")) -> {
+                (command.contains("открой") || command.contains("запусти") || command.contains("перейди")) && command.contains("настройк") -> {
                     startActivity(Intent(Settings.ACTION_SETTINGS))
                     status = "Открываю настройки"
                     tts?.speak("Открываю настройки", TextToSpeech.QUEUE_FLUSH, null, "jarvis_open")
